@@ -59,7 +59,6 @@ EXPECTED_SITES = {
     "budget-site",
     "reminders-app",
     "family-archive",
-    "auth-service",
     "servinga-dashboard",
     "portuguese-expenses",
 }

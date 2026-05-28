@@ -1,19 +1,32 @@
-"""Auth module — migrated to centralised auth service.
+from datetime import datetime, timedelta, timezone
 
-JWT validation is handled by AuthMiddleware added to main.py.
-Local in-memory USERS dict, token creation, and jose/passlib are removed.
-"""
-from fastapi import HTTPException, Request
-from auth_client import AuthenticatedUser
+from fastapi import Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+
+from app.config import ALGORITHM, SECRET_KEY, TOKEN_EXPIRE_HOURS, USERS
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
-async def get_current_user(request: Request) -> AuthenticatedUser:
-    """Return the authenticated user from request state.
+def authenticate_user(username: str, password: str) -> str | None:
+    expected = USERS.get(username)
+    if not expected or not password or password != expected:
+        return None
+    return username
 
-    AuthMiddleware validates the JWT and populates request.state.user.
-    Returns AuthenticatedUser with .sub (UUID str) and .grants (list[str]).
-    """
-    user = getattr(request.state, "user", None)
-    if user is None:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    return user
+
+def create_token(username: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRE_HOURS)
+    return jwt.encode({"sub": username, "exp": expire}, SECRET_KEY, algorithm=ALGORITHM)
+
+
+async def get_current_user(token: str = Depends(oauth2_scheme)) -> str:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username: str = payload.get("sub")
+        if not username or username not in USERS:
+            raise HTTPException(status_code=401, detail="Invalid token")
+        return username
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")

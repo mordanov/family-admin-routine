@@ -1,4 +1,4 @@
-from app.config import SITES
+from app.config import SITES, USERS
 
 
 REQUIRED_SITE_KEYS = {"db_host", "db_name_env", "db_user_env", "db_pass_env", "volumes"}
@@ -10,7 +10,6 @@ EXPECTED_SITES = {
     "budget-site",
     "reminders-app",
     "family-archive",
-    "auth-service",
     "servinga-dashboard",
     "portuguese-expenses",
 }
@@ -46,3 +45,12 @@ def test_recipes_has_uploads_and_documents():
     vols = {v["name"] for v in SITES["family-kitchen-recipes"]["volumes"]}
     assert "uploads" in vols
     assert "documents" in vols
+
+
+def test_users_dict_has_two_entries():
+    assert len(USERS) == 2
+
+
+def test_users_keys_are_strings():
+    for k in USERS:
+        assert isinstance(k, str)
