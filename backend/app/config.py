@@ -71,6 +71,25 @@ SITES: dict = {
             {"name": "thumbnails", "path": "/mnt/archive_thumbnails"},
         ],
     },
+    "servinga-prometheus": {
+        "db_host": os.getenv("SERVINGA_POSTGRES_USER", "recipes-db"),
+        "db_name_env": "SERVINGA_POSTGRES_DB",
+        "db_user_env": "SERVINGA_POSTGRES_USER",
+        "db_pass_env": "SERVINGA_POSTGRES_PASSWORD",
+        "volumes": [
+            {"name": "redis_data", "path": "/mnt/auth_redis_data"},
+            {"name": "prometheus_data", "path": "/mnt/servinga_prometheus_data"},
+        ],
+    },
+    "portuguese-expenses": {
+        "db_host": os.getenv("PORTUGUESE_EXPENSES_DB_HOST", "recipes-db"),
+        "db_name_env": "PORTUGUESE_EXPENSES_POSTGRES_DB",
+        "db_user_env": "PORTUGUESE_EXPENSES_POSTGRES_USER",
+        "db_pass_env": "PORTUGUESE_EXPENSES_POSTGRES_PASSWORD",
+        "volumes": [
+            {"name": "uploads", "path": "/mnt/portuguese_expenses_uploads"},
+        ],
+    },
 }
 
 # GitHub Actions CI panel
