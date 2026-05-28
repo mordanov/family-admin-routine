@@ -15,7 +15,14 @@ Object.defineProperty(window, 'localStorage', { value: localStorageMock })
 
 // Mock window.location
 delete window.location
-window.location = { href: '' }
+window.location = {
+  href: '',
+  hash: '',
+  pathname: '/',
+  search: '',
+  replace: vi.fn(),
+  replaceState: vi.fn(),
+}
 
 // Mock the axios api client used by all api modules
 vi.mock('../src/api/index.js', () => ({

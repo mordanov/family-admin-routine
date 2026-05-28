@@ -8,7 +8,7 @@ import { clearRememberCookies } from '../utils/cookies'
  */
 function initToken() {
   if (typeof window !== 'undefined') {
-    const hash = new URLSearchParams(window.location.hash.slice(1))
+    const hash = new URLSearchParams((window.location.hash ?? '').slice(1))
     const fragmentToken = hash.get('access_token')
     if (fragmentToken) {
       localStorage.setItem('admin_routine_token', fragmentToken)
@@ -25,11 +25,19 @@ function decodeToken(token) {
 }
 
 const _token = initToken()
+const _username = localStorage.getItem('admin_routine_user')
 
 export const useAuthStore = create((set) => ({
   token: _token,
+  username: _username,
   // decoded sub/grants from JWT
   user: _token ? decodeToken(_token) : null,
+
+  login: (token, username) => {
+    localStorage.setItem('admin_routine_token', token)
+    localStorage.setItem('admin_routine_user', username)
+    set({ token, username, user: decodeToken(token) })
+  },
 
   setToken: (token) => {
     localStorage.setItem('admin_routine_token', token)
@@ -40,7 +48,7 @@ export const useAuthStore = create((set) => ({
     localStorage.removeItem('admin_routine_token')
     localStorage.removeItem('admin_routine_user')
     clearRememberCookies()
-    set({ token: null, user: null })
+    set({ token: null, username: null, user: null })
     const authUrl = import.meta.env.VITE_AUTH_URL || 'http://localhost:3000'
     window.location.replace(`${authUrl}/auth/login`)
   },
