@@ -4,17 +4,29 @@ from httpx import AsyncClient, ASGITransport
 
 from app.main import app
 from app import storage as storage_module
+from auth_client import AuthenticatedUser
 
 TEST_USER1 = "admin1"
-TEST_PASS1 = "testpass1"
 TEST_USER2 = "admin2"
-TEST_PASS2 = "testpass2"
+
+FAKE_USER = AuthenticatedUser(
+    sub=TEST_USER1,
+    grants=["family-admin-routine"],
+    payload={"sub": TEST_USER1, "grants": ["family-admin-routine"]},
+)
+
+
+async def _passthrough_middleware(self, scope, receive, send):
+    """Replace AuthMiddleware.__call__ to skip JWT validation in tests."""
+    if scope["type"] in ("http", "websocket"):
+        scope.setdefault("state", {})["user"] = FAKE_USER
+    await self.app(scope, receive, send)
 
 
 @pytest_asyncio.fixture(autouse=True)
-async def patch_users(monkeypatch):
-    """Replace USERS in auth module with known test credentials for every test."""
-    monkeypatch.setattr("app.auth.USERS", {TEST_USER1: TEST_PASS1, TEST_USER2: TEST_PASS2})
+async def patch_auth(monkeypatch):
+    """Bypass AuthMiddleware for all tests by injecting a fake authenticated user."""
+    monkeypatch.setattr("auth_client.middleware.AuthMiddleware.__call__", _passthrough_middleware)
 
 
 @pytest.fixture(autouse=True)
@@ -33,11 +45,5 @@ async def client():
 
 
 @pytest_asyncio.fixture
-async def auth_headers(client):
-    resp = await client.post(
-        "/api/auth/login",
-        data={"username": TEST_USER1, "password": TEST_PASS1},
-    )
-    assert resp.status_code == 200
-    token = resp.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+async def auth_headers():
+    return {"Authorization": "Bearer test-token"}

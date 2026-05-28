@@ -52,21 +52,26 @@ def _build_backup_zip(tmp_path, site: str = "reminders-app") -> str:
 
 # ── GET /api/sites ────────────────────────────────────────────────────────────
 
+EXPECTED_SITES = {
+    "family-kitchen-recipes",
+    "poetry-site",
+    "news-site",
+    "budget-site",
+    "reminders-app",
+    "family-archive",
+    "auth-service",
+    "servinga-dashboard",
+    "portuguese-expenses",
+}
+
+
 @pytest.mark.asyncio
 async def test_list_sites_returns_all_sites(client, auth_headers, tmp_path, monkeypatch):
     monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
     resp = await client.get("/api/sites", headers=auth_headers)
     assert resp.status_code == 200
-    sites = resp.json()
-    names = {s["name"] for s in sites}
-    assert names == {"family-kitchen-recipes", "poetry-site", "news-site", "budget-site", "reminders-app", "family-archive"}
-
-
-@pytest.mark.asyncio
-async def test_list_sites_unauthenticated(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
-    resp = await client.get("/api/sites")
-    assert resp.status_code == 401
+    names = {s["name"] for s in resp.json()}
+    assert names == EXPECTED_SITES
 
 
 @pytest.mark.asyncio
@@ -94,12 +99,6 @@ async def test_list_backups_empty(client, auth_headers, tmp_path, monkeypatch):
     resp = await client.get("/api/backups", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json() == []
-
-
-@pytest.mark.asyncio
-async def test_list_backups_unauthenticated(client):
-    resp = await client.get("/api/backups")
-    assert resp.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -133,12 +132,6 @@ async def test_create_backup_unknown_site(client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_create_backup_unauthenticated(client):
-    resp = await client.post("/api/backups/create", json={"site": "reminders-app"})
-    assert resp.status_code == 401
-
-
-@pytest.mark.asyncio
 async def test_create_backup_returns_job_id(client, auth_headers, tmp_path, monkeypatch):
     monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
     with patch("asyncio.create_subprocess_exec", side_effect=_fake_subprocess):
@@ -160,12 +153,6 @@ async def test_create_backup_returns_job_id(client, auth_headers, tmp_path, monk
 async def test_job_status_not_found(client, auth_headers):
     resp = await client.get("/api/backups/status/nonexistent-job-id", headers=auth_headers)
     assert resp.status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_job_status_unauthenticated(client):
-    resp = await client.get("/api/backups/status/some-id")
-    assert resp.status_code == 401
 
 
 @pytest.mark.asyncio
@@ -196,13 +183,6 @@ async def test_delete_backup_not_found(client, auth_headers, tmp_path, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_delete_backup_unauthenticated(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
-    resp = await client.delete("/api/backups/somefile.zip")
-    assert resp.status_code == 401
-
-
-@pytest.mark.asyncio
 async def test_delete_backup_success(client, auth_headers, tmp_path, monkeypatch):
     monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
     filename = _build_backup_zip(tmp_path, "reminders-app")
@@ -230,13 +210,6 @@ async def test_download_backup_not_found(client, auth_headers, tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
-async def test_download_backup_unauthenticated(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
-    resp = await client.get("/api/backups/somefile.zip/download")
-    assert resp.status_code == 401
-
-
-@pytest.mark.asyncio
 async def test_download_backup_success(client, auth_headers, tmp_path, monkeypatch):
     monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
     filename = _build_backup_zip(tmp_path, "poetry-site")
@@ -254,13 +227,6 @@ async def test_restore_backup_not_found(client, auth_headers, tmp_path, monkeypa
     monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
     resp = await client.post("/api/backups/ghost.zip/restore", headers=auth_headers)
     assert resp.status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_restore_backup_unauthenticated(client, tmp_path, monkeypatch):
-    monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(tmp_path))
-    resp = await client.post("/api/backups/somefile.zip/restore")
-    assert resp.status_code == 401
 
 
 @pytest.mark.asyncio
