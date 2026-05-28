@@ -71,13 +71,21 @@ SITES: dict = {
             {"name": "thumbnails", "path": "/mnt/archive_thumbnails"},
         ],
     },
-    "servinga-prometheus": {
-        "db_host": os.getenv("SERVINGA_POSTGRES_USER", "recipes-db"),
+    "auth-service": {
+        "db_host": os.getenv("AUTH_DB_HOST", "recipes-db"),
+        "db_name_env": "AUTH_POSTGRES_DB",
+        "db_user_env": "AUTH_POSTGRES_USER",
+        "db_pass_env": "AUTH_POSTGRES_PASSWORD",
+        "volumes": [
+            {"name": "redis_data", "path": "/mnt/auth_redis_data"},
+        ],
+    },
+    "servinga-dashboard": {
+        "db_host": os.getenv("SERVINGA_DB_HOST", "recipes-db"),
         "db_name_env": "SERVINGA_POSTGRES_DB",
         "db_user_env": "SERVINGA_POSTGRES_USER",
         "db_pass_env": "SERVINGA_POSTGRES_PASSWORD",
         "volumes": [
-            {"name": "redis_data", "path": "/mnt/auth_redis_data"},
             {"name": "prometheus_data", "path": "/mnt/servinga_prometheus_data"},
         ],
     },
