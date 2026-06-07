@@ -89,6 +89,9 @@ const translations = {
     sysPruneRunning: 'Pruning…',
     sysPruneResult: (count, size) => count > 0 ? `Removed ${count} image(s), reclaimed ${size}` : 'Nothing to remove.',
     sysPruneError: 'Prune failed: ',
+
+    // Tools
+    pgviewBtn: 'pgview',
   },
 
   ru: {
@@ -179,6 +182,9 @@ const translations = {
     sysPruneRunning: 'Очистка…',
     sysPruneResult: (count, size) => count > 0 ? `Удалено ${count} образ(ов), освобождено ${size}` : 'Нечего удалять.',
     sysPruneError: 'Ошибка очистки: ',
+
+    // Tools
+    pgviewBtn: 'pgview',
   },
 }
 

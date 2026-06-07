@@ -5,6 +5,8 @@ COPY package*.json ./
 RUN npm install
 
 COPY . .
+ARG VITE_PGVIEW_URL=
+ENV VITE_PGVIEW_URL=$VITE_PGVIEW_URL
 RUN npm run build
 
 FROM nginx:alpine

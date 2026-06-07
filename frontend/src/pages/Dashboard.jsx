@@ -157,6 +157,16 @@ export default function DashboardPage() {
               onClick={() => setLang('ru')}
             >RU</button>
           </div>
+          {import.meta.env.VITE_PGVIEW_URL && (
+            <a
+              className="btn-tool"
+              href={import.meta.env.VITE_PGVIEW_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              🗄 {t('pgviewBtn')}
+            </a>
+          )}
           <span className="header-user">👤 {username}</span>
           <button className="btn-logout" onClick={handleLogout}>{t('signOut')}</button>
         </div>
