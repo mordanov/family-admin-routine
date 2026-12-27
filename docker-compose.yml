@@ -48,6 +48,7 @@ services:
       GITHUB_OWNER: ${GITHUB_OWNER:-}
     volumes:
       - backups_data:/app/backups
+      - admin_data:/app/data  # backup schedules edited in the UI
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./ci-repos.yaml:/etc/admin-routine/ci-repos.yaml:ro
     expose:
@@ -70,3 +71,4 @@ services:
 
 volumes:
   backups_data:
+  admin_data:

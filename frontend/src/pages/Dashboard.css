@@ -400,3 +400,10 @@
   .sites-grid { grid-template-columns: 1fr 1fr; }
   .td-actions { flex-direction: column; }
 }
+
+/* Auto-backup schedule */
+.schedule { margin-top: 8px; font-size: 13px; }
+.schedule-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.schedule-row select, .schedule-row input { padding: 4px 6px; font-size: 13px; }
+.schedule-utc, .schedule-next { color: #555; font-size: 12px; }
+.schedule-err { color: #c0392b; font-size: 12px; }

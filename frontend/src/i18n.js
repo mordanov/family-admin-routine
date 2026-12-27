@@ -25,6 +25,13 @@ const translations = {
     volumes: 'Volumes:',
     dbOnly: 'DB only',
     lastBackup: 'Last backup:',
+    autoBackup: 'Auto backup:',
+    schedOff: 'Off',
+    schedDaily: 'Daily',
+    schedWeekly: 'Weekly',
+    schedMonthly: 'Monthly',
+    nextBackup: 'Next:',
+    day_mon: 'Mon', day_tue: 'Tue', day_wed: 'Wed', day_thu: 'Thu', day_fri: 'Fri', day_sat: 'Sat', day_sun: 'Sun',
     createBackup: '+ Create Backup',
 
     // Backups section
@@ -118,6 +125,13 @@ const translations = {
     volumes: 'Тома:',
     dbOnly: 'Только БД',
     lastBackup: 'Последний бэкап:',
+    autoBackup: 'Автобэкап:',
+    schedOff: 'Выкл.',
+    schedDaily: 'Каждый день',
+    schedWeekly: 'Каждую неделю',
+    schedMonthly: 'Каждый месяц',
+    nextBackup: 'Следующий:',
+    day_mon: 'Пн', day_tue: 'Вт', day_wed: 'Ср', day_thu: 'Чт', day_fri: 'Пт', day_sat: 'Сб', day_sun: 'Вс',
     createBackup: '+ Создать бэкап',
 
     // Backups section

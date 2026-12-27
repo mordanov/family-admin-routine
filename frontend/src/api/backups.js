@@ -26,3 +26,9 @@ export const downloadBackup = async (filename) => {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+export const saveSchedule = (site, spec) =>
+  api.put(`/schedules/${site}`, spec).then((r) => r.data)
+
+export const removeSchedule = (site) =>
+  api.delete(`/schedules/${site}`).then((r) => r.data)

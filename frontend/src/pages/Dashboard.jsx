@@ -14,6 +14,7 @@ import {
 } from '../api/backups'
 import SystemPanel from './SystemPanel'
 import CIPanel from './CIPanel'
+import ScheduleControl from './ScheduleControl'
 import './Dashboard.css'
 
 function fmtBytes(b) {
@@ -228,6 +229,13 @@ export default function DashboardPage() {
                 <div className="site-last">
                   {t('lastBackup')} {fmtDate(site.last_backup)}
                 </div>
+                <ScheduleControl
+                  site={site.name}
+                  schedule={site.schedule}
+                  nextRun={site.next_run}
+                  onSaved={loadAll}
+                  t={t}
+                />
                 <button
                   className="btn-backup"
                   onClick={() => handleBackup(site.name)}

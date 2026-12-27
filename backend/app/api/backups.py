@@ -18,7 +18,7 @@ import shutil
 import tempfile
 import uuid
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from app.auth import get_current_user
 from app.config import BACKUPS_DIR, SITES
+from app.scheduler import load_schedules, next_run
 from app.storage import get_store
 
 router = APIRouter()
@@ -232,11 +233,15 @@ async def _run_restore(job_id: str, filename: str):
 
 @router.get("/sites")
 async def list_sites(_: str = Depends(get_current_user)):
+    schedules = load_schedules()
+    now = datetime.utcnow().replace(tzinfo=timezone.utc)
     return [
         {
             "name": name,
             "last_backup": _last_backup_for_site(name),
             "volumes": [v["name"] for v in cfg["volumes"]],
+            "schedule": schedules.get(name),
+            "next_run": next_run(now, schedules[name]).isoformat() if name in schedules else None,
         }
         for name, cfg in SITES.items()
     ]
