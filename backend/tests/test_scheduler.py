@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app import scheduler
-from app.scheduler import Schedule, load_schedules, next_run, set_schedule
+from app.scheduler import Schedule, SiteSettings, load_settings, next_run, selection, set_settings
 
 
 def dt(*a):
@@ -45,30 +45,39 @@ def sched_file(tmp_path, monkeypatch):
     return tmp_path / "data" / "s.json"
 
 
-def test_set_load_remove_roundtrip(sched_file):
-    assert load_schedules() == {}
-    set_schedule("poetry-site", Schedule(every="monthly"))
-    set_schedule("news-site", Schedule(every="daily", time="01:15"))
-    assert load_schedules()["news-site"].time == "01:15"
-    set_schedule("poetry-site", None)
-    assert list(load_schedules()) == ["news-site"]
+def test_settings_roundtrip(sched_file):
+    assert load_settings() == {}
+    set_settings("poetry-site", SiteSettings(schedule=Schedule(every="monthly")))
+    set_settings("news-site", SiteSettings(db=False, volumes=["photos"]))
+    got = load_settings()
+    assert got["poetry-site"].schedule.every == "monthly"
+    assert got["news-site"].db is False and got["news-site"].volumes == ["photos"]
 
 
 def test_load_skips_bad_entries_and_garbage(sched_file):
     sched_file.parent.mkdir()
-    sched_file.write_text('{"poetry-site": {"every": "hourly"}, "nope": {"every": "daily"}, "news-site": {"every": "daily"}}')
-    assert list(load_schedules()) == ["news-site"]
+    sched_file.write_text('{"poetry-site": {"schedule": {"every": "hourly"}}, "nope": {}, "news-site": {"db": false}}')
+    assert list(load_settings()) == ["news-site"]
     sched_file.write_text("not json")
-    assert load_schedules() == {}
+    assert load_settings() == {}
 
 
-async def test_api_put_get_delete(client, auth_headers, sched_file):
-    r = await client.put("/api/schedules/poetry-site", json={"every": "weekly", "weekday": 1}, headers=auth_headers)
+def test_selection_defaults_and_choices(sched_file):
+    assert selection("family-kitchen-recipes")[0] is True
+    assert [v["name"] for v in selection("family-kitchen-recipes")[1]] == ["uploads", "documents"]
+    set_settings("family-kitchen-recipes", SiteSettings(db=False, volumes=["documents"]))
+    with_db, vols = selection("family-kitchen-recipes")
+    assert with_db is False and [v["name"] for v in vols] == ["documents"]
+
+
+async def test_api_settings(client, auth_headers, sched_file):
+    url = "/api/sites/poetry-site/settings"
+    r = await client.put(url, json={"db": False, "volumes": ["uploads"], "schedule": {"every": "weekly", "weekday": 1}}, headers=auth_headers)
     assert r.status_code == 200
-    site = next(s for s in (await client.get("/api/sites", headers=auth_headers)).json() if s["name"] == "poetry-site")
-    assert site["schedule"]["every"] == "weekly" and site["next_run"]
-    assert (await client.put("/api/schedules/poetry-site", json={"every": "hourly"}, headers=auth_headers)).status_code == 422
-    assert (await client.put("/api/schedules/nope", json={"every": "daily"}, headers=auth_headers)).status_code == 404
-    assert (await client.delete("/api/schedules/poetry-site", headers=auth_headers)).status_code == 200
-    assert load_schedules() == {}
-    assert (await client.put("/api/schedules/poetry-site", json={"every": "daily"})).status_code in (401, 403)
+    site = next(x for x in (await client.get("/api/sites", headers=auth_headers)).json() if x["name"] == "poetry-site")
+    assert site["settings"]["db"] is False and site["next_run"] and site["has_db"]
+    assert (await client.put(url, json={"volumes": ["nope"]}, headers=auth_headers)).status_code == 422
+    assert (await client.put(url, json={"db": False, "volumes": []}, headers=auth_headers)).status_code == 422
+    assert (await client.put(url, json={"schedule": {"every": "hourly"}}, headers=auth_headers)).status_code == 422
+    assert (await client.put("/api/sites/nope/settings", json={}, headers=auth_headers)).status_code == 404
+    assert (await client.put(url, json={})).status_code in (401, 403)

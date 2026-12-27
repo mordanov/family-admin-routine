@@ -1,3 +1,4 @@
+import json
 import os
 
 SECRET_KEY = os.getenv("SECRET_KEY", "change-me-admin-routine-secret")
@@ -13,83 +14,43 @@ USERS = {
     os.getenv("ADMIN_USER2_USERNAME", "admin2"): os.getenv("ADMIN_USER2_PASSWORD", ""),
 }
 
-# Sites to backup.
-# db_host: postgres service hostname
-# db_name_env / db_user_env / db_pass_env: env var names holding credentials
-# volumes: list of {name, path} — path is the mount point inside this container
-SITES: dict = {
-    "family-kitchen-recipes": {
-        "db_host": os.getenv("RECIPES_DB_HOST", "recipes-db"),
-        "db_name_env": "RECIPES_POSTGRES_DB",
-        "db_user_env": "RECIPES_POSTGRES_USER",
-        "db_pass_env": "RECIPES_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "uploads", "path": "/mnt/recipes_uploads"},
-            {"name": "documents", "path": "/mnt/recipes_documents"},
-        ],
-    },
-    "poetry-site": {
-        "db_host": os.getenv("POETRY_DB_HOST", "recipes-db"),
-        "db_name_env": "POETRY_POSTGRES_DB",
-        "db_user_env": "POETRY_POSTGRES_USER",
-        "db_pass_env": "POETRY_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "uploads", "path": "/mnt/poetry_uploads"},
-        ],
-    },
-    "news-site": {
-        "db_host": os.getenv("NEWS_DB_HOST", "recipes-db"),
-        "db_name_env": "NEWS_POSTGRES_DB",
-        "db_user_env": "NEWS_POSTGRES_USER",
-        "db_pass_env": "NEWS_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "photos", "path": "/mnt/news_photos"},
-        ],
-    },
-    "budget-site": {
-        "db_host": os.getenv("BUDGET_DB_HOST", "recipes-db"),
-        "db_name_env": "BUDGET_POSTGRES_DB",
-        "db_user_env": "BUDGET_POSTGRES_USER",
-        "db_pass_env": "BUDGET_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "uploads", "path": "/mnt/budget_uploads"},
-        ],
-    },
-    "reminders-app": {
-        "db_host": os.getenv("REMINDERS_DB_HOST", "recipes-db"),
-        "db_name_env": "REMINDERS_POSTGRES_DB",
-        "db_user_env": "REMINDERS_POSTGRES_USER",
-        "db_pass_env": "REMINDERS_POSTGRES_PASSWORD",
-        "volumes": [],
-    },
-    "family-archive": {
-        "db_host": os.getenv("ARCHIVE_DB_HOST", "recipes-db"),
-        "db_name_env": "ARCHIVE_POSTGRES_DB",
-        "db_user_env": "ARCHIVE_POSTGRES_USER",
-        "db_pass_env": "ARCHIVE_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "thumbnails", "path": "/mnt/archive_thumbnails"},
-        ],
-    },
-    "servinga-dashboard": {
-        "db_host": os.getenv("SERVINGA_DB_HOST", "recipes-db"),
-        "db_name_env": "SERVINGA_POSTGRES_DB",
-        "db_user_env": "SERVINGA_POSTGRES_USER",
-        "db_pass_env": "SERVINGA_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "prometheus_data", "path": "/mnt/servinga_prometheus_data"},
-        ],
-    },
-    "portuguese-expenses": {
-        "db_host": os.getenv("PORTUGUESE_EXPENSES_DB_HOST", "recipes-db"),
-        "db_name_env": "PORTUGUESE_EXPENSES_POSTGRES_DB",
-        "db_user_env": "PORTUGUESE_EXPENSES_POSTGRES_USER",
-        "db_pass_env": "PORTUGUESE_EXPENSES_POSTGRES_PASSWORD",
-        "volumes": [
-            {"name": "uploads", "path": "/mnt/portuguese_expenses_uploads"},
-        ],
-    },
+# Sites to back up. In production the list comes from backup-targets.json, which web-folders'
+# db-password-sync renders from sites.yaml + .env on every `compose up` (no secrets in it).
+#   db:      {name, owner} or None   dumps/restores use the admin role below, not per-site passwords
+#   volumes: [{name, key}]           key = docker-compose volume key; resolved via the Docker API
+TARGETS_FILE = os.getenv("BACKUP_TARGETS_FILE", "/etc/admin-routine/targets/backup-targets.json")
+DB_HOST = os.getenv("BACKUP_DB_HOST", "recipes-db")
+ADMIN_DB_USER = os.getenv("RECIPES_POSTGRES_USER", "")
+ADMIN_DB_PASSWORD = os.getenv("RECIPES_POSTGRES_PASSWORD", "")
+
+
+def _load_targets(path: str) -> dict:
+    try:
+        with open(path) as f:
+            return json.load(f)["sites"]
+    except FileNotFoundError:
+        return {}
+
+
+# Dev/test fallback when no targets file is mounted.
+_DEV_SITES: dict = {
+    name: {
+        "db": {"name": name.replace("-", "_"), "owner": name.replace("-", "_") + "_user"},
+        "volumes": [{"name": v, "key": f"{name.replace('-', '_')}_{v}_data"} for v in vols],
+    }
+    for name, vols in {
+        "family-kitchen-recipes": ["uploads", "documents"],
+        "poetry-site": ["uploads"],
+        "news-site": ["photos"],
+        "budget-site": ["uploads"],
+        "reminders-app": [],
+        "family-archive": ["thumbnails"],
+        "servinga-dashboard": ["prometheus_data"],
+        "portuguese-expenses": ["uploads"],
+    }.items()
 }
+
+SITES: dict = _load_targets(TARGETS_FILE) or _DEV_SITES
 
 # GitHub Actions CI panel
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")

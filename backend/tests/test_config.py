@@ -1,8 +1,8 @@
 from app.config import SITES, USERS
 
 
-REQUIRED_SITE_KEYS = {"db_host", "db_name_env", "db_user_env", "db_pass_env", "volumes"}
-REQUIRED_VOLUME_KEYS = {"name", "path"}
+REQUIRED_SITE_KEYS = {"db", "volumes"}
+REQUIRED_VOLUME_KEYS = {"name", "key"}
 EXPECTED_SITES = {
     "family-kitchen-recipes",
     "poetry-site",
@@ -54,3 +54,13 @@ def test_users_dict_has_two_entries():
 def test_users_keys_are_strings():
     for k in USERS:
         assert isinstance(k, str)
+
+
+
+def test_sites_from_targets_file(tmp_path):
+    from app.config import _load_targets
+
+    f = tmp_path / "t.json"
+    f.write_text('{"sites": {"poetry-site": {"db": {"name": "poetry", "owner": "poetry_user"}, "volumes": [{"name": "uploads", "key": "poetry_uploads_data"}]}}}')
+    assert _load_targets(str(f))["poetry-site"]["db"]["owner"] == "poetry_user"
+    assert _load_targets(str(tmp_path / "missing.json")) == {}

@@ -269,3 +269,70 @@ async def test_last_backup_shown_after_file_created(client, auth_headers, tmp_pa
     resp = await client.get("/api/sites", headers=auth_headers)
     reminders = next(s for s in resp.json() if s["name"] == "reminders-app")
     assert reminders["last_backup"] is not None
+
+
+# ── selection-aware backup / safe restore ─────────────────────────────────────
+
+@pytest.fixture
+def work(tmp_path, monkeypatch):
+    """Run _run_backup/_run_restore against a tmp backups dir with all external calls recorded."""
+    from app.api import backups as b
+    from app import scheduler
+
+    monkeypatch.setattr(b, "BACKUPS_DIR", str(tmp_path / "store"))
+    monkeypatch.setenv("BACKUP_SCHEDULE_FILE", str(tmp_path / "settings.json"))
+    calls = []
+
+    async def fake_exec(*args, **kwargs):
+        calls.append(args[0])
+        if args[0] == "pg_dump":
+            open(args[args.index("-f") + 1], "wb").write(b"PGDMP")
+        return _make_fake_process()
+
+    def fake_backup_volume(key, tar_path):
+        calls.append(("backup_volume", key))
+        open(tar_path, "wb").write(b"tar")
+
+    monkeypatch.setattr(b.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(b.vol_store, "backup_volume", fake_backup_volume)
+    monkeypatch.setattr(b.vol_store, "restore_volume", lambda key, tar: calls.append(("restore_volume", key)))
+    return b, scheduler, calls
+
+
+async def test_backup_respects_selection(work):
+    b, scheduler, calls = work
+    scheduler.set_settings("family-kitchen-recipes", scheduler.SiteSettings(db=False, volumes=["documents"]))
+    await b._run_backup("j1", "family-kitchen-recipes")
+    assert b._jobs["j1"]["status"] == "done", b._jobs["j1"]
+    assert calls == [("backup_volume", "family_kitchen_recipes_documents_data")]  # no pg_dump, one volume
+    with zipfile.ZipFile(os.path.join(b.BACKUPS_DIR, b._jobs["j1"]["filename"])) as zf:
+        assert sorted(zf.namelist()) == ["files/documents.tar", "metadata.json"]
+        assert json.loads(zf.read("metadata.json"))["db_name"] is None
+
+
+async def test_backup_default_is_db_and_all_volumes(work):
+    b, _, calls = work
+    await b._run_backup("j2", "poetry-site")
+    assert b._jobs["j2"]["status"] == "done", b._jobs["j2"]
+    assert calls == ["pg_dump", ("backup_volume", "poetry_site_uploads_data")]
+
+
+async def test_backup_with_nothing_selected_fails(work):
+    b, scheduler, calls = work
+    scheduler.set_settings("reminders-app", scheduler.SiteSettings(db=False))
+    await b._run_backup("j3", "reminders-app")
+    assert b._jobs["j3"]["status"] == "failed" and "Nothing selected" in b._jobs["j3"]["message"]
+    assert calls == []
+
+
+async def test_restore_of_volume_only_archive_never_touches_the_database(work, tmp_path):
+    b, _, calls = work
+    store = tmp_path / "store"
+    store.mkdir()
+    name = "poetry-site_20260101_000000.zip"
+    with zipfile.ZipFile(store / name, "w") as zf:
+        zf.writestr("metadata.json", json.dumps({"site": "poetry-site"}))
+        zf.writestr("files/uploads.tar", b"tar")
+    await b._run_restore("r1", name)
+    assert b._jobs["r1"]["status"] == "done", b._jobs["r1"]
+    assert calls == [("restore_volume", "poetry_site_uploads_data")]  # no psql DROP DATABASE, no pg_restore

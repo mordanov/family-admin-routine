@@ -18,13 +18,6 @@ from app.config import BACKUPS_DIR, SITES
 
 router = APIRouter(prefix="/system", tags=["system"])
 
-# Volume paths we care about (backup dir + all site volumes)
-_VOLUME_PATHS: dict[str, str] = {"backups": BACKUPS_DIR}
-for site_name, site_cfg in SITES.items():
-    for vol in site_cfg.get("volumes", []):
-        _VOLUME_PATHS[f"{site_name}/{vol['name']}"] = vol["path"]
-
-
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _du(path: str) -> Optional[int]:
@@ -40,6 +33,25 @@ def _du(path: str) -> Optional[int]:
         return total
     except Exception:
         return None
+
+
+def _volume_sizes() -> dict:
+    """Backup dir plus every site volume. Site volumes are not mounted here: sizes come from `docker df`."""
+    result = {"backups": {"path": BACKUPS_DIR, "size_bytes": _du(BACKUPS_DIR)}}
+    try:
+        import docker  # noqa — optional dep
+        df = docker.from_env(timeout=30).df()
+        usage = {
+            (v.get("Labels") or {}).get("com.docker.compose.volume"): v["UsageData"]["Size"]
+            for v in df.get("Volumes") or []
+        }
+    except Exception:
+        usage = {}
+    for site, cfg in SITES.items():
+        for vol in cfg["volumes"]:
+            size = usage.get(vol["key"])
+            result[f"{site}/{vol['name']}"] = {"path": vol["key"], "size_bytes": size if size is not None and size >= 0 else None}
+    return result
 
 
 def _disk_info() -> dict:
@@ -120,10 +132,7 @@ async def get_diskram(_user=Depends(get_current_user)):
 @router.get("/volumes")
 async def get_volumes(_user=Depends(get_current_user)):
     loop = asyncio.get_event_loop()
-    volumes = {}
-    for label, path in _VOLUME_PATHS.items():
-        size = await loop.run_in_executor(None, _du, path)
-        volumes[label] = {"path": path, "size_bytes": size}
+    volumes = await loop.run_in_executor(None, _volume_sizes)
     return {"volumes": volumes}
 
 
@@ -172,10 +181,7 @@ async def system_info(_user=Depends(get_current_user)):
 
     disk, ram, containers = await disk_ram_task
 
-    volumes = {}
-    for label, path in _VOLUME_PATHS.items():
-        size = await loop.run_in_executor(None, _du, path)
-        volumes[label] = {"path": path, "size_bytes": size}
+    volumes = await loop.run_in_executor(None, _volume_sizes)
 
     return {
         "disk": disk,

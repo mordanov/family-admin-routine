@@ -407,3 +407,5 @@
 .schedule-row select, .schedule-row input { padding: 4px 6px; font-size: 13px; }
 .schedule-utc, .schedule-next { color: #555; font-size: 12px; }
 .schedule-err { color: #c0392b; font-size: 12px; }
+.schedule-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 6px; }
+.schedule-what label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

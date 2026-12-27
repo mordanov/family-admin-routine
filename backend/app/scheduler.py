@@ -1,6 +1,6 @@
-"""Scheduled backups, edited from the UI and stored per site.
+"""Per-site backup settings (what to back up + schedule), edited from the UI, and the scheduler loop.
 
-Schedules live in a JSON file on a persistent volume (BACKUP_SCHEDULE_FILE). The loop re-reads it
+Settings live in a JSON file on a persistent volume (BACKUP_SCHEDULE_FILE, default /app/data/backup-schedule.json). The loop re-reads it
 every TICK_SECONDS, so UI changes apply without a restart. Times are UTC. Sites with no schedule are
 not backed up automatically. No extra dependency.
 """
@@ -47,7 +47,15 @@ def next_run(now: datetime, spec: Schedule) -> datetime:
     return run if run > now else run + timedelta(days=1)
 
 
-def load_schedules() -> dict[str, Schedule]:
+class SiteSettings(BaseModel):
+    """What to back up for a site (used by the button and the schedule alike) and when."""
+
+    db: bool = True
+    volumes: Optional[list[str]] = None  # None = every volume of the site
+    schedule: Optional[Schedule] = None
+
+
+def load_settings() -> dict[str, SiteSettings]:
     """Unreadable file or invalid entries are logged and skipped, never fatal."""
     try:
         with open(schedule_file()) as f:
@@ -61,19 +69,16 @@ def load_schedules() -> dict[str, Schedule]:
     for site, spec in raw.items():
         try:
             if site in SITES:
-                result[site] = Schedule(**spec)
+                result[site] = SiteSettings(**spec)
         except (ValidationError, TypeError) as exc:
-            log.error("Ignoring bad schedule for %s: %s", site, exc)
+            log.error("Ignoring bad settings for %s: %s", site, exc)
     return result
 
 
-def set_schedule(site: str, spec: Optional[Schedule]) -> None:
-    """Save or (spec=None) remove a site's schedule. shortcut: read-modify-write isn't locked, fine for two admins."""
-    data = {s: v.model_dump() for s, v in load_schedules().items()}
-    if spec is None:
-        data.pop(site, None)
-    else:
-        data[site] = spec.model_dump()
+def set_settings(site: str, settings: SiteSettings) -> None:
+    """shortcut: read-modify-write isn't locked, fine for two admins."""
+    data = {s: v.model_dump() for s, v in load_settings().items()}
+    data[site] = settings.model_dump()
     path = schedule_file()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -82,13 +87,20 @@ def set_schedule(site: str, spec: Optional[Schedule]) -> None:
     os.replace(tmp, path)  # atomic: the loop never sees a half-written file
 
 
+def selection(site: str) -> tuple[bool, list[dict]]:
+    """(back up the db?, volumes to back up) for a site, from its saved settings."""
+    cfg, st = SITES[site], load_settings().get(site, SiteSettings())
+    vols = [v for v in cfg["volumes"] if st.volumes is None or v["name"] in st.volumes]
+    return bool(st.db and cfg["db"]), vols
+
+
 async def scheduler_loop() -> None:
     from app.api.backups import _jobs, _run_backup  # late import: avoids a cycle at startup
 
     due: dict[str, datetime] = {}
     seen: dict[str, Schedule] = {}
     while True:
-        schedules = load_schedules()
+        schedules = {site: st.schedule for site, st in load_settings().items() if st.schedule}
         now = datetime.now(timezone.utc)
         for site in list(due):  # removed or edited in the UI: recompute from now
             if schedules.get(site) != seen[site]:
