@@ -1,8 +1,11 @@
 name: Tests
 
 on:
+  # main is tested inside build-deploy.yml (the deploy needs the result), so skip it here.
   push:
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

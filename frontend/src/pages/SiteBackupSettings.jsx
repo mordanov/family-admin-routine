@@ -51,6 +51,7 @@ export default function SiteBackupSettings({ site, onSaved, t }) {
       <div className="schedule-row">
         <label>{t('autoBackup')}</label>
         <select
+          aria-label={t('autoBackup')}
           value={schedule ? schedule.every : 'off'}
           onChange={(e) => (e.target.value === 'off' ? apply({ schedule: null }) : setSchedule({ every: e.target.value }))}
         >

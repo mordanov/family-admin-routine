@@ -24,6 +24,7 @@ vi.mock('../src/api/backups', () => ({
   restoreBackup: vi.fn(),
   deleteBackup:  vi.fn(),
   downloadBackup: vi.fn(),
+  saveSettings:  vi.fn(),
 }))
 
 import {
@@ -32,14 +33,20 @@ import {
   createBackup,
   deleteBackup,
   getJobStatus,
+  saveSettings,
 } from '../src/api/backups'
 
+const site = (name, volumes, last_backup = null) => ({
+  name, volumes, last_backup, has_db: true,
+  settings: { db: true, volumes: null, schedule: null }, next_run: null,
+})
+
 const MOCK_SITES = [
-  { name: 'reminders-app',  volumes: [],           last_backup: null },
-  { name: 'poetry-site',    volumes: ['uploads'],   last_backup: '2026-01-15T10:00:00' },
-  { name: 'news-site',      volumes: ['photos'],    last_backup: null },
-  { name: 'budget-site',    volumes: ['uploads'],   last_backup: null },
-  { name: 'family-kitchen-recipes', volumes: ['uploads', 'documents'], last_backup: null },
+  site('reminders-app', []),
+  site('poetry-site', ['uploads'], '2026-01-15T10:00:00'),
+  site('news-site', ['photos']),
+  site('budget-site', ['uploads']),
+  site('family-kitchen-recipes', ['uploads', 'documents']),
 ]
 
 const MOCK_BACKUPS = [
@@ -208,5 +215,35 @@ describe('DashboardPage', () => {
     await waitFor(() =>
       expect(screen.getByText(/no backups yet/i)).toBeInTheDocument()
     )
+  })
+
+  describe('per-site backup settings', () => {
+    beforeEach(() => {
+      useAuthStore.mockReturnValue({ username: 'admin1', logout: mockLogout })
+      getSites.mockResolvedValue(MOCK_SITES)
+      getBackups.mockResolvedValue([])
+      saveSettings.mockResolvedValue({})
+    })
+
+    it('saves the selection when the database checkbox is toggled', async () => {
+      renderDashboard()
+      const boxes = await screen.findAllByRole('checkbox', { name: /database/i })
+      await userEvent.click(boxes[0])
+      expect(saveSettings).toHaveBeenCalledWith('reminders-app', expect.objectContaining({ db: false }))
+    })
+
+    it('sends an explicit volume list once a volume is unchecked', async () => {
+      renderDashboard()
+      const documents = await screen.findByRole('checkbox', { name: 'documents' })
+      await userEvent.click(documents)
+      expect(saveSettings).toHaveBeenCalledWith('family-kitchen-recipes', expect.objectContaining({ volumes: ['uploads'] }))
+    })
+
+    it('saves a schedule when a frequency is chosen', async () => {
+      renderDashboard()
+      const selects = await screen.findAllByRole('combobox', { name: /auto backup/i })
+      await userEvent.selectOptions(selects[0], 'weekly')
+      expect(saveSettings).toHaveBeenCalledWith('reminders-app', expect.objectContaining({ schedule: expect.objectContaining({ every: 'weekly' }) }))
+    })
   })
 })
