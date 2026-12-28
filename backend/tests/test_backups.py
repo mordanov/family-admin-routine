@@ -336,3 +336,62 @@ async def test_restore_of_volume_only_archive_never_touches_the_database(work, t
     await b._run_restore("r1", name)
     assert b._jobs["r1"]["status"] == "done", b._jobs["r1"]
     assert calls == [("restore_volume", "poetry_site_uploads_data")]  # no psql DROP DATABASE, no pg_restore
+
+
+# ── ordering and retention ────────────────────────────────────────────────────
+
+def _touch_backup(store_dir, name, mtime):
+    path = store_dir / name
+    path.write_bytes(b"zip")
+    os.utime(path, (mtime, mtime))
+
+
+async def test_list_is_newest_first_across_sites(client, auth_headers, tmp_path, monkeypatch):
+    store = tmp_path / "s"
+    store.mkdir()
+    monkeypatch.setattr("app.api.backups.BACKUPS_DIR", str(store))
+    _touch_backup(store, "zzz-site_20260101_000000.zip", 1000)   # newest name-wise, oldest by time
+    _touch_backup(store, "aaa-site_20260101_000000.zip", 3000)
+    _touch_backup(store, "mmm-site_20260101_000000.zip", 2000)
+    names = [b["filename"] for b in (await client.get("/api/backups", headers=auth_headers)).json()]
+    assert names == ["aaa-site_20260101_000000.zip", "mmm-site_20260101_000000.zip", "zzz-site_20260101_000000.zip"]
+
+
+async def test_backup_prunes_to_retention_per_site(work, tmp_path):
+    b, scheduler, _ = work
+    store = tmp_path / "store"
+    store.mkdir()
+    for i in range(5):  # 5 old backups of this site
+        _touch_backup(store, f"poetry-site_2026010{i + 1}_000000.zip", 1000 + i)
+    _touch_backup(store, "news-site_20260101_000000.zip", 1)            # other site: untouched
+    _touch_backup(store, "poetry-site-staging_20260101_000000.zip", 1)  # similar name: untouched
+    scheduler.set_settings("poetry-site", scheduler.SiteSettings(retention=3))
+    await b._run_backup("p1", "poetry-site")
+    assert b._jobs["p1"]["status"] == "done", b._jobs["p1"]
+    assert "Removed 3 old backup(s)" in b._jobs["p1"]["message"]
+    left = sorted(f for f in os.listdir(store) if f.startswith("poetry-site_"))
+    assert len(left) == 3 and b._jobs["p1"]["filename"] in left            # the new one is kept
+    assert left[:2] == ["poetry-site_20260104_000000.zip", "poetry-site_20260105_000000.zip"]
+    assert (store / "news-site_20260101_000000.zip").exists()
+    assert (store / "poetry-site-staging_20260101_000000.zip").exists()
+
+
+async def test_default_retention_is_four(work, tmp_path):
+    b, _, _ = work
+    store = tmp_path / "store"
+    store.mkdir()
+    for i in range(6):
+        _touch_backup(store, f"poetry-site_2026010{i + 1}_000000.zip", 1000 + i)
+    await b._run_backup("p2", "poetry-site")
+    assert len([f for f in os.listdir(store) if f.startswith("poetry-site_")]) == 4
+
+
+async def test_failed_backup_deletes_nothing(work, tmp_path):
+    b, scheduler, _ = work
+    store = tmp_path / "store"
+    store.mkdir()
+    _touch_backup(store, "reminders-app_20260101_000000.zip", 1000)
+    scheduler.set_settings("reminders-app", scheduler.SiteSettings(db=False))  # nothing selected -> fails
+    await b._run_backup("p3", "reminders-app")
+    assert b._jobs["p3"]["status"] == "failed"
+    assert (store / "reminders-app_20260101_000000.zip").exists()

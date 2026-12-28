@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from app.auth import get_current_user
 from app import volumes as vol_store
 from app.config import ADMIN_DB_PASSWORD, ADMIN_DB_USER, BACKUPS_DIR, DB_HOST, SITES
-from app.scheduler import SiteSettings, load_settings, next_run, selection
+from app.scheduler import SiteSettings, get_settings, load_settings, next_run, selection
 from app.storage import get_store
 
 router = APIRouter()
@@ -53,6 +53,15 @@ def _admin_env() -> dict:
 
 def _ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
+
+
+def _prune(site: str, keep: int) -> int:
+    """Delete a site's backups beyond the newest `keep` (the one just made counts). Returns how many."""
+    store = get_store()
+    old = [b for b in store.list_backups() if b["site"] == site][keep:]  # list is newest first
+    for b in old:
+        store.delete(b["filename"])
+    return len(old)
 
 
 def _validate_filename(filename: str) -> None:
@@ -136,7 +145,14 @@ async def _run_backup(job_id: str, site: str):
         _jobs[job_id]["message"] = f"Uploading to {store.backend_name} storage…"
         await asyncio.to_thread(store.save_local_file, zip_path, filename)
 
-        _jobs[job_id].update({"status": "done", "message": "Backup complete.", "filename": filename})
+        message = "Backup complete."
+        try:  # a failed cleanup must not turn a good backup into a failed job
+            removed = await asyncio.to_thread(_prune, site, get_settings(site).retention)
+            if removed:
+                message += f" Removed {removed} old backup(s)."
+        except Exception as exc:
+            message += f" Cleanup of old backups failed: {exc}"
+        _jobs[job_id].update({"status": "done", "message": message, "filename": filename})
     except Exception as exc:
         _jobs[job_id].update({"status": "failed", "message": str(exc)})
     finally:

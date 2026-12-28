@@ -79,6 +79,22 @@ export default function SiteBackupSettings({ site, onSaved, t }) {
         )}
         {schedule && <span className="schedule-utc">UTC</span>}
       </div>
+      <div className="schedule-row">
+        <label htmlFor={`keep-${site.name}`}>{t('keepLast')}</label>
+        <input
+          id={`keep-${site.name}`}
+          key={settings.retention}
+          type="number"
+          min="1"
+          max="365"
+          defaultValue={settings.retention}
+          className="retention-input"
+          onBlur={(e) => {
+            const n = parseInt(e.target.value, 10)
+            if (n !== settings.retention) apply({ retention: n })
+          }}
+        />
+      </div>
       {site.next_run && <div className="schedule-next">{t('nextBackup')} {new Date(site.next_run).toLocaleString()}</div>}
       {err && <div className="schedule-err">{String(err)}</div>}
     </div>

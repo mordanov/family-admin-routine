@@ -83,8 +83,7 @@ class S3BackupStore(BackupStore):
                         "created_at": created_iso,
                     }
                 )
-        # Filenames embed YYYYMMDD_HHMMSS so lexical reverse sort == newest first.
-        result.sort(key=lambda b: b["filename"], reverse=True)
+        result.sort(key=lambda b: (b["created_at"], b["filename"]), reverse=True)  # newest first
         return result
 
     def exists(self, filename: str) -> bool:

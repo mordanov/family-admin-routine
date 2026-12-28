@@ -79,5 +79,9 @@ async def test_api_settings(client, auth_headers, sched_file):
     assert (await client.put(url, json={"volumes": ["nope"]}, headers=auth_headers)).status_code == 422
     assert (await client.put(url, json={"db": False, "volumes": []}, headers=auth_headers)).status_code == 422
     assert (await client.put(url, json={"schedule": {"every": "hourly"}}, headers=auth_headers)).status_code == 422
+    assert (await client.put(url, json={"retention": 0}, headers=auth_headers)).status_code == 422
+    assert (await client.put(url, json={"retention": 6}, headers=auth_headers)).status_code == 200
+    site = next(x for x in (await client.get("/api/sites", headers=auth_headers)).json() if x["name"] == "poetry-site")
+    assert site["settings"]["retention"] == 6
     assert (await client.put("/api/sites/nope/settings", json={}, headers=auth_headers)).status_code == 404
     assert (await client.put(url, json={})).status_code in (401, 403)

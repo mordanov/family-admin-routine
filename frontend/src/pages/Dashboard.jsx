@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { useLangStore } from '../store/langStore'
@@ -16,6 +16,8 @@ import SystemPanel from './SystemPanel'
 import CIPanel from './CIPanel'
 import SiteBackupSettings from './SiteBackupSettings'
 import './Dashboard.css'
+
+const PAGE_SIZE = 10
 
 function fmtBytes(b) {
   if (b < 1024) return b + ' B'
@@ -37,6 +39,7 @@ export default function DashboardPage() {
   const [sites, setSites] = useState([])
   const [backups, setBackups] = useState([])
   const [filterSite, setFilterSite] = useState('all')
+  const [page, setPage] = useState(1)
   const [jobs, setJobs] = useState({}) // jobId -> job info
   const pollRef = useRef({})
 
@@ -128,8 +131,34 @@ export default function DashboardPage() {
     ([, j]) => j.status === 'running' || j.status === 'pending'
   )
 
+  // Newest first, regardless of what order the server used.
+  const sortedBackups = useMemo(
+    () => [...backups].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [backups]
+  )
+  // 1 = newest backup of its site. Retention keeps the newest N, so rank N or higher goes next.
+  const rankInSite = useMemo(() => {
+    const seen = {}
+    const rank = {}
+    sortedBackups.forEach((b) => {
+      seen[b.site] = (seen[b.site] || 0) + 1
+      rank[b.filename] = seen[b.site]
+    })
+    return rank
+  }, [sortedBackups])
+  const retentionOf = (siteName) => sites.find((s) => s.name === siteName)?.settings?.retention ?? 4
+
   const filteredBackups =
-    filterSite === 'all' ? backups : backups.filter((b) => b.site === filterSite)
+    filterSite === 'all' ? sortedBackups : sortedBackups.filter((b) => b.site === filterSite)
+  const pageCount = Math.max(1, Math.ceil(filteredBackups.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const pageBackups = filteredBackups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+
+  // How many more backups of the site until this one is deleted (1 = at the next backup).
+  const expiryText = (b) => {
+    const left = retentionOf(b.site) - rankInSite[b.filename] + 1
+    return left <= 1 ? t('expiresNext') : t('expiresAfter', left)
+  }
 
   // Per-site active job indicator
   const siteHasJob = (siteName) =>
@@ -255,7 +284,7 @@ export default function DashboardPage() {
               <select
                 id="filter-site"
                 value={filterSite}
-                onChange={(e) => setFilterSite(e.target.value)}
+                onChange={(e) => { setFilterSite(e.target.value); setPage(1) }}
               >
                 <option value="all">{t('allSites')}</option>
                 {sites.map((s) => (
@@ -278,12 +307,13 @@ export default function DashboardPage() {
                     <th>{t('colFilename')}</th>
                     <th>{t('colSite')}</th>
                     <th>{t('colSize')}</th>
-                    <th>{t('colCreated')}</th>
+                    <th>{t('colCreated')} ↓</th>
+                    <th>{t('colExpires')}</th>
                     <th>{t('colActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredBackups.map((b) => (
+                  {pageBackups.map((b) => (
                     <tr key={b.filename}>
                       <td className="td-filename">{b.filename}</td>
                       <td>
@@ -293,6 +323,7 @@ export default function DashboardPage() {
                       </td>
                       <td>{fmtBytes(b.size_bytes)}</td>
                       <td>{fmtDate(b.created_at)}</td>
+                      <td className="td-expires">{expiryText(b)}</td>
                       <td className="td-actions">
                         <button
                           className="btn-action btn-download"
@@ -317,6 +348,13 @@ export default function DashboardPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {pageCount > 1 && (
+            <div className="pagination">
+              <button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹ {t('prev')}</button>
+              <span>{t('pageOf', currentPage, pageCount)}</span>
+              <button disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>{t('next')} ›</button>
             </div>
           )}
         </section>

@@ -53,6 +53,7 @@ class SiteSettings(BaseModel):
     db: bool = True
     volumes: Optional[list[str]] = None  # None = every volume of the site
     schedule: Optional[Schedule] = None
+    retention: int = Field(4, ge=1, le=365)  # keep this many backups per site, the new one included
 
 
 def load_settings() -> dict[str, SiteSettings]:
@@ -87,9 +88,13 @@ def set_settings(site: str, settings: SiteSettings) -> None:
     os.replace(tmp, path)  # atomic: the loop never sees a half-written file
 
 
+def get_settings(site: str) -> SiteSettings:
+    return load_settings().get(site, SiteSettings())
+
+
 def selection(site: str) -> tuple[bool, list[dict]]:
     """(back up the db?, volumes to back up) for a site, from its saved settings."""
-    cfg, st = SITES[site], load_settings().get(site, SiteSettings())
+    cfg, st = SITES[site], get_settings(site)
     vols = [v for v in cfg["volumes"] if st.volumes is None or v["name"] in st.volumes]
     return bool(st.db and cfg["db"]), vols
 

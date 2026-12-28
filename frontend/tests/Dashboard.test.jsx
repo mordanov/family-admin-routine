@@ -38,7 +38,7 @@ import {
 
 const site = (name, volumes, last_backup = null) => ({
   name, volumes, last_backup, has_db: true,
-  settings: { db: true, volumes: null, schedule: null }, next_run: null,
+  settings: { db: true, volumes: null, schedule: null, retention: 4 }, next_run: null,
 })
 
 const MOCK_SITES = [
@@ -245,5 +245,70 @@ describe('DashboardPage', () => {
       await userEvent.selectOptions(selects[0], 'weekly')
       expect(saveSettings).toHaveBeenCalledWith('reminders-app', expect.objectContaining({ schedule: expect.objectContaining({ every: 'weekly' }) }))
     })
+  })
+
+  describe('backups table', () => {
+    // 12 poetry-site backups (day 01..12) plus one newer-looking name from another site.
+    const many = [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        filename: `poetry-site_202601${String(i + 1).padStart(2, '0')}_100000.zip`,
+        site: 'poetry-site', size_bytes: 1024, created_at: `2026-01-${String(i + 1).padStart(2, '0')}T10:00:00`,
+      })),
+      { filename: 'zzz-site_20251201_100000.zip', site: 'news-site', size_bytes: 1, created_at: '2025-12-01T10:00:00' },
+    ]
+    beforeEach(() => {
+      useAuthStore.mockReturnValue({ username: 'admin1', logout: mockLogout })
+      getSites.mockResolvedValue(MOCK_SITES)
+      getBackups.mockResolvedValue(many)
+    })
+    const filenames = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+
+    it('sorts by created date, newest first, and shows 10 rows per page', async () => {
+      renderDashboard()
+      await screen.findByText(/page 1 of 2/i)
+      const names = filenames()
+      expect(names).toHaveLength(10)
+      expect(names[0]).toBe('poetry-site_20260112_100000.zip')
+      expect(names[9]).toBe('poetry-site_20260103_100000.zip')
+    })
+
+    it('pages forward and back', async () => {
+      renderDashboard()
+      await userEvent.click(await screen.findByRole('button', { name: /next/i }))
+      expect(screen.getByText(/page 2 of 2/i)).toBeInTheDocument()
+      expect(filenames()).toEqual(['poetry-site_20260102_100000.zip', 'poetry-site_20260101_100000.zip', 'zzz-site_20251201_100000.zip'])
+      expect(screen.getByRole('button', { name: /next/i })).toBeDisabled()
+      await userEvent.click(screen.getByRole('button', { name: /prev/i }))
+      expect(screen.getByText(/page 1 of 2/i)).toBeInTheDocument()
+    })
+
+    it('hides the pager when everything fits on one page', async () => {
+      getBackups.mockResolvedValue(many.slice(0, 3))
+      renderDashboard()
+      await screen.findByText('poetry-site_20260101_100000.zip')
+      expect(screen.queryByText(/page 1 of/i)).not.toBeInTheDocument()
+    })
+
+    it('shows when each backup expires (default retention 4)', async () => {
+      renderDashboard()
+      await screen.findByText(/page 1 of 2/i)
+      const cell = (name) => within(screen.getByText(name).closest('tr')).getByText(/backup/i)
+      expect(cell('poetry-site_20260112_100000.zip')).toHaveTextContent('After 4 more backups')
+      expect(cell('poetry-site_20260109_100000.zip')).toHaveTextContent('At next backup')  // 4th newest
+      expect(cell('poetry-site_20260103_100000.zip')).toHaveTextContent('At next backup')  // beyond retention
+    })
+  })
+
+  it('saves the retention value on blur', async () => {
+    useAuthStore.mockReturnValue({ username: 'admin1', logout: mockLogout })
+    getSites.mockResolvedValue(MOCK_SITES.map((x) => ({ ...x, settings: { ...x.settings, retention: 4 } })))
+    getBackups.mockResolvedValue([])
+    saveSettings.mockResolvedValue({})
+    renderDashboard()
+    const inputs = await screen.findAllByLabelText(/keep last/i)
+    await userEvent.clear(inputs[1])
+    await userEvent.type(inputs[1], '7')
+    await userEvent.tab()
+    expect(saveSettings).toHaveBeenCalledWith('poetry-site', expect.objectContaining({ retention: 7 }))
   })
 })

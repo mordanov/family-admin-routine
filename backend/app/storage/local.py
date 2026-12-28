@@ -28,7 +28,7 @@ class LocalBackupStore(BackupStore):
         directory = self.dir
         os.makedirs(directory, exist_ok=True)
         result: list[dict] = []
-        for fname in sorted(os.listdir(directory), reverse=True):
+        for fname in os.listdir(directory):
             if not fname.endswith(".zip"):
                 continue
             fpath = os.path.join(directory, fname)
@@ -44,6 +44,7 @@ class LocalBackupStore(BackupStore):
                     "created_at": datetime.fromtimestamp(stat.st_mtime).isoformat(),
                 }
             )
+        result.sort(key=lambda b: (b["created_at"], b["filename"]), reverse=True)  # newest first
         return result
 
     def exists(self, filename: str) -> bool:
